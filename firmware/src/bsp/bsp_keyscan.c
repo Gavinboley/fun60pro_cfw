@@ -120,11 +120,17 @@ void bsp_keyscan_init(void) {
     GPIOA->clr = PA_RESET | PA_CLOCK;
     GPIOA->scr = PA_STROBE | PA_HALL_PWR_EN;
 
-    /* PC4/PC5/PC14 板級電源／類比開關使能拉高 + PC6/PC7/PC8 列多工器推挽輸出（對齊 2304_v309 0x14846） */
+    /* PC4/PC5/PC14 板級電源／類比開關使能 + PC6/PC7/PC8 列多工器推挽輸出 */
     gi.gpio_pins = PC_PWR_EN_4 | PC_PWR_EN_5 | PC_PWR_EN_14 | PC_MUX_ALL;
     gpio_init(GPIOC, &gi);
     GPIOC->clr = PC_MUX_ALL;
+#if CFW_BOARD_PC45_ACTIVE_LOW
+    /* M1 V5 TMR (dev_id=2679 @ 0x0801643C): PC4 & PC5 cleared LOW, PC14 HIGH */
+    GPIOC->clr = PC_PWR_EN_4 | PC_PWR_EN_5;
+    GPIOC->scr = PC_PWR_EN_14;
+#else
     GPIOC->scr = PC_PWR_EN_4 | PC_PWR_EN_5 | PC_PWR_EN_14;
+#endif
 
     /* PF7 依 2304_v309 (0x12604) 設為推挽輸出並維持低電位（Active-Low 多工致能），等電源穩壓 20 ms */
     gi.gpio_pins = PF_EN;
@@ -492,3 +498,78 @@ bool bsp_keyscan_read_mcu_sensors(int16_t *out_temp_c_x10, uint16_t *out_vdda_mv
     *out_vdda_mv = (uint16_t)vdda_mv;
     return true;
 }
+
+/*
+ * Hardware Quadrature Rotary Encoder + Press Button
+ * (M1 V5 TMR dev_id=2679: A=PB2, B=PB12 @ 0x08019178, Press=PB10 @ 0x080192C8)
+ * Non-blocking polling inside the 8000 Hz main loop: zero interrupts, zero scan jitter.
+ */
+#if CFW_BOARD_HAS_ENCODER
+static uint8_t g_enc_prev_ab = 3U;
+static int8_t g_enc_accum = 0;
+static bool g_enc_btn_down = false;
+static uint32_t g_enc_btn_edge_ms = 0UL;
+
+void bsp_encoder_init(void) {
+    gpio_init_type gi;
+    crm_periph_clock_enable(CRM_GPIOB_PERIPH_CLOCK, TRUE);
+    gpio_default_para_init(&gi);
+    gi.gpio_pins = GPIO_PINS_2 | GPIO_PINS_10 | GPIO_PINS_12;
+    gi.gpio_mode = GPIO_MODE_INPUT;
+    gi.gpio_pull = GPIO_PULL_UP;
+    gpio_init(GPIOB, &gi);
+    uint32_t idt = GPIOB->idt;
+    g_enc_prev_ab = (uint8_t)(((idt & GPIO_PINS_2) ? 1U : 0U) | ((idt & GPIO_PINS_12) ? 2U : 0U));
+    g_enc_accum = 0;
+    g_enc_btn_down = ((idt & GPIO_PINS_10) == 0UL);
+    g_enc_btn_edge_ms = 0UL;
+}
+
+int8_t bsp_encoder_poll(void) {
+    /* Exact direction verified from 2679_v402 TBB @ 0x080191B6:
+     * idx=8 (10->00) = CW (+1 Vol Up), idx=4 (01->00) = CCW (-1 Vol Down) */
+    static const int8_t k_qtab[16] = {
+        0,  1, -1,  0,
+       -1,  0,  0,  1,
+        1,  0,  0, -1,
+        0, -1,  1,  0,
+    };
+    uint32_t idt = GPIOB->idt;
+    uint8_t ab = (uint8_t)(((idt & GPIO_PINS_2) ? 1U : 0U) | ((idt & GPIO_PINS_12) ? 2U : 0U));
+    if (ab == g_enc_prev_ab) {
+        return 0;
+    }
+    uint8_t idx = (uint8_t)((g_enc_prev_ab << 2) | ab);
+    g_enc_prev_ab = ab;
+    g_enc_accum = (int8_t)(g_enc_accum + k_qtab[idx]);
+    if (g_enc_accum >= 2) {
+        g_enc_accum = 0;
+        return 1;
+    }
+    if (g_enc_accum <= -2) {
+        g_enc_accum = 0;
+        return -1;
+    }
+    return 0;
+}
+
+bool bsp_encoder_poll_button(uint32_t now_ms) {
+    bool raw_down = ((GPIOB->idt & GPIO_PINS_10) == 0UL);
+    if (raw_down == g_enc_btn_down) {
+        return false;
+    }
+    if ((now_ms - g_enc_btn_edge_ms) < 15UL) {
+        return false;
+    }
+    g_enc_btn_edge_ms = now_ms;
+    g_enc_btn_down = raw_down;
+    return raw_down;
+}
+#else
+void bsp_encoder_init(void) {}
+int8_t bsp_encoder_poll(void) { return 0; }
+bool bsp_encoder_poll_button(uint32_t now_ms) {
+    (void)now_ms;
+    return false;
+}
+#endif

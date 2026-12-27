@@ -583,8 +583,8 @@ static void test_woot_60he_v2_tachyon_polling_rappy_dks_and_perf(void) {
         0x8CU,
         0x01U, /* actuation = 0.40 mm */
     };
-    ctx.per_key_act_mask[0] = 0ULL;
-    ctx.per_key_rt_mask[0] = 0ULL;
+    cfw_keymask_clear(&ctx.per_key_act_mask[0]);
+    cfw_keymask_clear(&ctx.per_key_rt_mask[0]);
     CFW_ASSERT_EQ_INT(CFW_WOOT_OK,
                       cfw_woot_handle_output_packet(&ctx, out_kbase_cont, sizeof(out_kbase_cont),
                                                     resp, sizeof(resp), &resp_len));

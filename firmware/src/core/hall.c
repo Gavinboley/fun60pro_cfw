@@ -207,6 +207,8 @@ void cfw_hall_state_init(cfw_hall_key_state_t *state) {
         return;
     }
     state->filtered_adc = 0U;
+    state->raw_prev1 = 0U;
+    state->raw_prev2 = 0U;
     state->travel_cmm = 0U;
     state->extremum_cmm = 0U;
     state->analog_u8 = 0U;
@@ -857,6 +859,20 @@ CFW_RAMFUNC void cfw_hall_process_column_batch(cfw_hall_col_batch_t *batch) {
     batch->travel_changed = travel_changed;
 }
 
+#if CFW_MATRIX_KEY_COUNT > 64U
+static inline uint16_t cfw_median3_u16(uint16_t a, uint16_t b, uint16_t c) {
+    uint16_t hi = (a > b) ? a : b;
+    uint16_t lo = (a < b) ? a : b;
+    if (c > hi) {
+        return hi;
+    }
+    if (c < lo) {
+        return lo;
+    }
+    return c;
+}
+#endif
+
 CFW_RAMFUNC void cfw_hall_process_key_stream(cfw_hall_stream_ctx_t *sctx, uint8_t key_idx,
                                              uint16_t raw_adc) {
     if (sctx == NULL || key_idx >= sctx->key_count) {
@@ -866,6 +882,20 @@ CFW_RAMFUNC void cfw_hall_process_key_stream(cfw_hall_stream_ctx_t *sctx, uint8_
     cfw_hall_calibration_t *cal = &sctx->cals[key_idx];
     const cfw_hall_config_t *hcfg = &sctx->cfgs[key_idx];
     uint8_t filter_shift = sctx->filter_shift;
+
+#if CFW_MATRIX_KEY_COUNT > 64U
+    /* 3-sample median despiker: eliminates 100% of single-frame USB/EMI ADC impulses
+     * with only 1 scan frame (~0.35 ms) max latency and zero ramp distortion. */
+    if (!st->filter_primed) {
+        st->raw_prev1 = raw_adc;
+        st->raw_prev2 = raw_adc;
+    } else {
+        uint16_t despiked = cfw_median3_u16(st->raw_prev2, st->raw_prev1, raw_adc);
+        st->raw_prev2 = st->raw_prev1;
+        st->raw_prev1 = raw_adc;
+        raw_adc = despiked;
+    }
+#endif
 
     /* 超精簡靜止直通（僅 ~20 條指令，完美藏進單鍵 0.74 µs / 160 cycles ADC 硬體轉換空檔） */
     if (!st->pressed && !st->rt_active && cal->initialized && cal->press_decreases &&
@@ -981,11 +1011,69 @@ static uint16_t clamp_u12_shift(uint16_t val, int16_t delta) {
     return (uint16_t)next;
 }
 
+int16_t cfw_hall_thermal_guard_rail(cfw_hall_thermal_ctx_t *tctx, cfw_hall_calibration_t *cals,
+                                    const cfw_hall_key_state_t *states, uint8_t key_count) {
+    if (tctx == NULL || cals == NULL || states == NULL || key_count < 32U ||
+        key_count > CFW_MATRIX_KEY_COUNT) {
+        return 0;
+    }
+
+    int16_t all_diffs[CFW_MATRIX_KEY_COUNT];
+    uint8_t all_cnt = 0U;
+    for (uint8_t k = 0U; k < key_count; ++k) {
+        if (!cals[k].initialized || !states[k].filter_primed) {
+            continue;
+        }
+        int32_t d32 = (int32_t)states[k].filtered_adc - (int32_t)cals[k].baseline_adc;
+        if (d32 > 32767) {
+            d32 = 32767;
+        } else if (d32 < -32768) {
+            d32 = -32768;
+        }
+        all_diffs[all_cnt++] = (int16_t)d32;
+    }
+    if (all_cnt < 32U) {
+        return 0;
+    }
+    for (uint8_t i = 1U; i < all_cnt; ++i) {
+        int16_t key = all_diffs[i];
+        int16_t j = (int16_t)i - 1;
+        while (j >= 0 && all_diffs[j] > key) {
+            all_diffs[j + 1] = all_diffs[j];
+            j--;
+        }
+        all_diffs[j + 1] = key;
+    }
+    int16_t q25 = all_diffs[all_cnt >> 2];
+    int16_t med = all_diffs[all_cnt >> 1];
+    int16_t q75 = all_diffs[(all_cnt * 3U) >> 2];
+    int32_t iqr = (int32_t)q75 - (int32_t)q25;
+    if (iqr <= 32 && ((med <= -20 && med >= -250) || (med >= 20 && med <= 250))) {
+        for (uint8_t k = 0U; k < key_count; ++k) {
+            if (!cals[k].initialized) {
+                continue;
+            }
+            cals[k].baseline_adc = clamp_u12_shift(cals[k].baseline_adc, med);
+            cals[k].bottom_adc = clamp_u12_shift(cals[k].bottom_adc, med);
+            cals[k].cached_span = 0U;
+        }
+        tctx->common_shift_lsb = (int16_t)(tctx->common_shift_lsb + med);
+        tctx->update_count++;
+        return med;
+    }
+    return 0;
+}
+
 int16_t cfw_hall_thermal_track_common(cfw_hall_thermal_ctx_t *tctx, cfw_hall_calibration_t *cals,
                                       const cfw_hall_key_state_t *states, uint8_t key_count) {
     if (tctx == NULL || cals == NULL || states == NULL || key_count == 0U ||
         key_count > CFW_MATRIX_KEY_COUNT) {
         return 0;
+    }
+
+    int16_t rail_step = cfw_hall_thermal_guard_rail(tctx, cals, states, key_count);
+    if (rail_step != 0) {
+        return rail_step;
     }
 
     int16_t diffs[CFW_MATRIX_KEY_COUNT];

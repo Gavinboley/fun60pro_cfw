@@ -42,6 +42,9 @@ const cfw_flash_ops_t *bsp_flash_ops(void);
 typedef void (*bsp_col_ready_cb_t)(uint8_t col, void *ctx);
 typedef void (*bsp_key_ready_cb_t)(uint8_t key_idx, uint16_t raw_adc, void *ctx);
 void bsp_keyscan_init(void);
+void bsp_encoder_init(void);
+int8_t bsp_encoder_poll(void);
+bool bsp_encoder_poll_button(uint32_t now_ms);
 void bsp_keyscan_scan(uint16_t out_raw[CFW_MATRIX_SITES]);
 void bsp_keyscan_scan_pipelined(uint16_t out_raw[CFW_MATRIX_SITES], bsp_col_ready_cb_t on_col_ready,
                                 void *ctx);
