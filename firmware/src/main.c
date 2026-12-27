@@ -302,8 +302,16 @@ int main(void) {
         bool tachyon = (active_prof->tachyon_mode != 0U);
         bool gamepad_enabled = (g_config.gamepad_mode != 0U);
 
-        /* Tachyon Mode 極致延遲最佳化：強制零濾波直通（filter_shift=0）消除一切平滑相移 */
+        /* Tachyon Mode 極致延遲最佳化：
+         * - 60% 大跨度板：強制零濾波直通（filter_shift=0）
+         * - 82 鍵小跨度 TMR 板：保留 1 階自適應濾波（大位移按鍵零延遲直通，小於雜訊帶之電氣抖動減半） */
+#if CFW_MATRIX_KEY_COUNT > 64U
+        uint8_t eff_filter_shift =
+            tachyon ? ((g_config.adc_filter_shift > 1U) ? 1U : g_config.adc_filter_shift)
+                    : g_config.adc_filter_shift;
+#else
         uint8_t eff_filter_shift = tachyon ? 0U : g_config.adc_filter_shift;
+#endif
         cfw_hall_stream_ctx_t pctx = {
             .states = g_hall_state,
             .cals = g_cal,

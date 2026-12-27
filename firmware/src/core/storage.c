@@ -151,6 +151,37 @@ void cfw_config_load_defaults(cfw_config_blob_t *cfg) {
     cfg->crc32 = cfw_crc32((const uint8_t *)cfg, body_len);
 }
 
+static void migrate_legacy_frow_fn_profiles(cfw_user_profile_t *prof) {
+    /* 具備實體 F 列（0x3A=F1）之 75%/TKL 板載舊版 Flash 升級：
+     * 若 Fn+1..4 仍保留 60% 預設 F1..F4 (0x3A..0x3D)，自動升級為直切 Profile 1..4 */
+    bool has_physical_f1 = false;
+    int num_idx[4] = {-1, -1, -1, -1};
+    for (uint32_t i = 0U; i < CFW_MATRIX_KEY_COUNT; ++i) {
+        uint8_t kc = CFW_BOARD_DEFAULT_KEYCODES[i];
+        if (kc == 0x3AU) {
+            has_physical_f1 = true;
+        } else if (kc >= 0x1EU && kc <= 0x21U) {
+            num_idx[kc - 0x1EU] = (int)i;
+        }
+    }
+    if (!has_physical_f1) {
+        return;
+    }
+    for (uint32_t n = 0U; n < 4U; ++n) {
+        if (num_idx[n] < 0) {
+            return;
+        }
+        uint8_t fn_kc = prof->keymap.keys[num_idx[n]].fn_keycode;
+        if (fn_kc != CFW_KEYCODE_TRANSPARENT && fn_kc != (uint8_t)(0x3AU + n)) {
+            return;
+        }
+    }
+    prof->keymap.keys[num_idx[0]].fn_keycode = CFW_KEYCODE_PROFILE_0;
+    prof->keymap.keys[num_idx[1]].fn_keycode = CFW_KEYCODE_PROFILE_1;
+    prof->keymap.keys[num_idx[2]].fn_keycode = CFW_KEYCODE_PROFILE_2;
+    prof->keymap.keys[num_idx[3]].fn_keycode = CFW_KEYCODE_PROFILE_3;
+}
+
 cfw_storage_status_t cfw_storage_load(const cfw_flash_ops_t *ops, uint32_t base_addr,
                                       cfw_config_blob_t *out_cfg) {
     if (ops == NULL || ops->read == NULL || out_cfg == NULL) {
@@ -175,7 +206,11 @@ cfw_storage_status_t cfw_storage_load(const cfw_flash_ops_t *ops, uint32_t base_
         return CFW_STORAGE_LOADED_DEFAULTS;
     }
 
+    for (uint32_t p = 0U; p < CFW_MAX_PROFILES; ++p) {
+        migrate_legacy_frow_fn_profiles(&out_cfg->profiles[p]);
+    }
     for (uint32_t p = 0U; p < CFW_MAX_LINKED_PROFILES; ++p) {
+        migrate_legacy_frow_fn_profiles(&out_cfg->linked_profiles[p]);
         if (out_cfg->linked_apps[p].count > CFW_MAX_LINKED_APPS_PER_PROFILE) {
             out_cfg->linked_apps[p].count = CFW_MAX_LINKED_APPS_PER_PROFILE;
         }
