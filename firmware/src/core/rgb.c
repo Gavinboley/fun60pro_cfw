@@ -155,8 +155,8 @@ void cfw_rgb_profile_default(cfw_rgb_profile_t *profile) {
     profile->effect = CFW_RGB_EFFECT_WAVE;
     profile->overlay_effect = CFW_RGB_EFFECT_OFF;
 #if CFW_RGB_LED_COUNT > 64U
-    /* 82-LED boards (M1 V5 TMR): moderate default brightness to protect analog rail */
-    profile->brightness = 120U;
+    /* 82-LED boards (M1 V5 TMR): vivid default brightness within USB power budget */
+    profile->brightness = 180U;
 #else
     profile->brightness = 180U;
 #endif
@@ -659,11 +659,11 @@ void cfw_rgb_encode_ws2812(const cfw_rgb_color_t key_colors[CFW_RGB_LED_COUNT],
 
 #if CFW_RGB_LED_COUNT > 64U
     /*
-     * 82-LED USB 5V power-budget limiter (~350 mA cap):
-     * Prevents full-brightness 82-LED WS2812 draws (~1.7-2.4A) from sagging
-     * the M1 V5 TMR shared analog sensor rail and keeps wave current DC-flat.
+     * 82-LED USB 5V power-budget limiter (28,000 channel-sum cap, ~45% of 82-LED full white
+     * vs stock 2679's 48,708 cap): preserves vivid full-saturation colors and Tachyon LEDs
+     * without crushing brightness while keeping USB 5V / analog VDDA rail rock-solid.
      */
-    const uint32_t max_total_sum = 4500UL;
+    const uint32_t max_total_sum = 28000UL;
     uint32_t total_sum = 0UL;
     for (uint32_t i = 0U; i < CFW_RGB_LED_COUNT; ++i) {
         total_sum += (uint32_t)key_colors[i].r + (uint32_t)key_colors[i].g + (uint32_t)key_colors[i].b;

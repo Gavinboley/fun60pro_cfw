@@ -140,9 +140,12 @@ void bsp_keyscan_init(void) {
     gpio_init(GPIOC, &gi);
     GPIOC->clr = PC_MUX_ALL;
 #if CFW_BOARD_PC45_ACTIVE_LOW
-    /* M1 V5 TMR (dev_id=2679 @ 0x0801643C): PC4 & PC5 cleared LOW, PC14 HIGH */
-    GPIOC->clr = PC_PWR_EN_4 | PC_PWR_EN_5;
-    GPIOC->scr = PC_PWR_EN_14;
+    /* M1 V5 TMR (dev_id=2679 boot @ 0x08017484..0x08017532):
+     *   PC4 = LOW in USB wired mode (battery path off; HIGH only on battery)
+     *   PC5 = HIGH (5V/LED system rail enable; cleared LOW only in deep sleep @ 0x0801643C)
+     *   PC14 = HIGH (analog/co-processor rail enable) */
+    GPIOC->clr = PC_PWR_EN_4;
+    GPIOC->scr = PC_PWR_EN_5 | PC_PWR_EN_14;
 #else
     GPIOC->scr = PC_PWR_EN_4 | PC_PWR_EN_5 | PC_PWR_EN_14;
 #endif

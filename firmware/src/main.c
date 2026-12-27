@@ -194,6 +194,7 @@ int main(void) {
     bool dirty_timer_active = false;
     uint32_t last_write_ms = 0UL;
     uint32_t prev_write_seq = 0UL;
+    uint32_t prev_rgb_write_seq = 0UL;
     uint16_t prev_consumer_usage = 0U;
     uint8_t prev_mouse_buttons = 0U;
     uint8_t prev_system_control = 0U;
@@ -627,7 +628,7 @@ int main(void) {
         g_woot_ctx.rgb_sleeping = (idle_tier == 2U);
         if (cur_kb_leds != prev_kb_leds || cur_fn_locked != prev_fn_locked ||
             g_keymap_rt.active_layer_mask != prev_layer_mask || idle_tier != prev_idle_tier ||
-            active_prof_idx != prev_rgb_prof) {
+            active_prof_idx != prev_rgb_prof || g_woot_ctx.write_seq != prev_rgb_write_seq) {
             tachyon_rgb_synced = false;
         }
         uint32_t rgb_interval = (tachyon && tachyon_rgb_synced && !g_rgb_state.host_control_active)
@@ -640,6 +641,7 @@ int main(void) {
             prev_layer_mask = g_keymap_rt.active_layer_mask;
             prev_idle_tier = idle_tier;
             prev_rgb_prof = active_prof_idx;
+            prev_rgb_write_seq = g_woot_ctx.write_seq;
             g_rgb_state.kb_leds = cur_kb_leds;
             g_rgb_state.fn_locked = cur_fn_locked;
             g_rgb_state.active_layer_mask = g_keymap_rt.active_layer_mask;

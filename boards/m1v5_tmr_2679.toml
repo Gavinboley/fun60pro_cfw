@@ -5,7 +5,8 @@
 #   - USB Controller: AT32F405 internal OTG_HS (0x40040000, 480 Mbps High-Speed, true 8000 Hz)
 #   - Analog TMR Matrix: 15-col shift register (PA4/PA5/PA6) x 6-row mux (PC6/PC7/PC8)
 #     -> ADC1_IN2 (PA2 @ 27 MHz, 7.5-cycle sample = 0.74 us), 82 active physical keys
-#   - Power pins: PC4/PC5 active-low (cleared LOW per 0x0801643C), PB13 high = RGB 5V MOSFET
+#   - Power pins: PC4 LOW on USB (per 0x08017494), PC5 HIGH (5V/LED rail @ 0x0801749E),
+#     PC14 HIGH (analog rail @ 0x0801752C), PB13 HIGH (WS2812 5V MOSFET @ 0x080174B0)
 #   - RGB LEDs: 82x WS2812B on SPI2 MOSI (PA10 AF5) + DMA1, exact serpentine map 0x08022239
 #   - Rotary Encoder: Quadrature A=PB2, B=PB12 (per 0x08019178) -> Consumer Vol Up/Down
 
