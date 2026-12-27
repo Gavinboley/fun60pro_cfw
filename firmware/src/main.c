@@ -496,25 +496,51 @@ int main(void) {
             }
         }
 
-        /* Hardware Rotary Encoder (M1 V5 TMR PB2/PB12 CW/CCW -> Vol Up/Down, PB10 Press -> Mute / Fn+Play-Pause) */
+        /* Hardware Rotary Encoder (M1 V5 TMR PB2/PB12 CW/CCW -> Vol Up/Down, PB10 Press -> Mute / Fn+Play-Pause)
+         * Queued 4ms ON / 4ms OFF pulse generator so rapid spins register 100% of detents without coalescing. */
         {
-            static uint16_t enc_pulse_usage = 0U;
-            static uint32_t enc_pulse_until_ms = 0UL;
+            static int8_t enc_vol_queue = 0;
+            static uint16_t enc_btn_queued = 0U;
+            static uint16_t enc_active_usage = 0U;
+            static uint32_t enc_phase_until_ms = 0UL;
+            static bool enc_in_gap = false;
+
             int8_t enc_delta = bsp_encoder_poll();
-            if (enc_delta > 0) {
-                enc_pulse_usage = 0x00E9U; /* HID Consumer Volume Increment */
-                enc_pulse_until_ms = now_ms + 12UL;
-            } else if (enc_delta < 0) {
-                enc_pulse_usage = 0x00EAU; /* HID Consumer Volume Decrement */
-                enc_pulse_until_ms = now_ms + 12UL;
-            } else if (bsp_encoder_poll_button(now_ms)) {
-                enc_pulse_usage = (g_keymap_rt.active_layer_mask != 0U) ? 0x00CDU : 0x00E2U;
-                enc_pulse_until_ms = now_ms + 15UL;
-            } else if (enc_pulse_usage != 0U && (int32_t)(now_ms - enc_pulse_until_ms) >= 0) {
-                enc_pulse_usage = 0U;
+            if (enc_delta > 0 && enc_vol_queue < 16) {
+                enc_vol_queue++;
+            } else if (enc_delta < 0 && enc_vol_queue > -16) {
+                enc_vol_queue--;
             }
+            if (bsp_encoder_poll_button(now_ms)) {
+                enc_btn_queued = (g_keymap_rt.active_layer_mask != 0U) ? 0x00CDU : 0x00E2U;
+            }
+
+            if (enc_active_usage != 0U) {
+                if ((int32_t)(now_ms - enc_phase_until_ms) >= 0) {
+                    enc_active_usage = 0U;
+                    enc_in_gap = true;
+                    enc_phase_until_ms = now_ms + 4UL;
+                }
+            } else if (enc_in_gap) {
+                if ((int32_t)(now_ms - enc_phase_until_ms) >= 0) {
+                    enc_in_gap = false;
+                }
+            } else if (enc_btn_queued != 0U) {
+                enc_active_usage = enc_btn_queued;
+                enc_btn_queued = 0U;
+                enc_phase_until_ms = now_ms + 12UL;
+            } else if (enc_vol_queue > 0) {
+                enc_vol_queue--;
+                enc_active_usage = 0x00E9U; /* HID Consumer Volume Increment */
+                enc_phase_until_ms = now_ms + 4UL;
+            } else if (enc_vol_queue < 0) {
+                enc_vol_queue++;
+                enc_active_usage = 0x00EAU; /* HID Consumer Volume Decrement */
+                enc_phase_until_ms = now_ms + 4UL;
+            }
+
             uint16_t desired_consumer =
-                (g_keymap_rt.consumer_usage != 0U) ? g_keymap_rt.consumer_usage : enc_pulse_usage;
+                (g_keymap_rt.consumer_usage != 0U) ? g_keymap_rt.consumer_usage : enc_active_usage;
             /* IF3 多媒體／滑鼠按鍵／系統電源控制（僅狀態變更時送出，同一端點分時送出） */
             if (desired_consumer != prev_consumer_usage) {
                 if (bsp_usb_send_controls(desired_consumer)) {

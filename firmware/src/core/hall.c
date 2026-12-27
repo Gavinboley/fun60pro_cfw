@@ -112,15 +112,14 @@ CFW_RAMFUNC uint8_t cfw_hall_eval_curve(const cfw_analog_curve_t *curve, uint16_
     const cfw_analog_curve_point_t *pts = curve->points;
     /* 將任意軸體行程歸一化至 0..400 cmm 標準曲線座標空間，避免短行程軸體尾端斷崖失真；
      * 滿行程亦尊重自訂曲線尾點（不硬塞 255），支援限幅自訂曲線 */
-    uint16_t eval_x = CFW_HALL_FULL_TRAVEL_CMM;
+    uint16_t eval_x = 400U;
     if (travel_cmm < full_travel_cmm) {
         eval_x = travel_cmm;
-        if (full_travel_cmm != CFW_HALL_FULL_TRAVEL_CMM) {
-            uint32_t scaled = ((uint32_t)travel_cmm * CFW_HALL_FULL_TRAVEL_CMM +
-                               (uint32_t)(full_travel_cmm >> 1)) /
-                              (uint32_t)full_travel_cmm;
-            eval_x =
-                (scaled > CFW_HALL_FULL_TRAVEL_CMM) ? CFW_HALL_FULL_TRAVEL_CMM : (uint16_t)scaled;
+        if (full_travel_cmm != 400U) {
+            uint32_t scaled =
+                ((uint32_t)travel_cmm * 400U + (uint32_t)(full_travel_cmm >> 1)) /
+                (uint32_t)full_travel_cmm;
+            eval_x = (scaled > 400U) ? 400U : (uint16_t)scaled;
         }
     }
     if (eval_x <= pts[0].x_cmm) {
@@ -155,8 +154,8 @@ void cfw_hall_curve_bake_lut(const cfw_analog_curve_t *curve, uint16_t full_trav
     if (out_lut == NULL) {
         return;
     }
-    /* 統一以標準 0..400 cmm 空間烘焙 LUT，讓混軸鍵盤（320/380/400 等）共用同一組零除法 LUT */
-    const uint16_t eff_full = CFW_HALL_FULL_TRAVEL_CMM;
+    /* 統一以標準 0..400 cmm 空間烘焙 LUT，讓混軸鍵盤（320/350/380/400 等）共用同一組零除法 LUT */
+    const uint16_t eff_full = 400U;
     for (uint32_t i = 0U; i < CFW_ANALOG_CURVE_LUT_SIZE; ++i) {
         if (i == 0U) {
             /* LUT[0] 儲存曲線於 x -> 0+ 之右極限值，使第 0 格 (0 < travel < 6 cmm) 插值

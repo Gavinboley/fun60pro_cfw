@@ -1556,14 +1556,17 @@ static void test_woot_bench_stats_and_all_raw_adc(void) {
                                              sizeof(resp), &resp_len));
     CFW_ASSERT_EQ_UINT(CFW_WOOT_WIRE_ERROR, resp[4]);
 
-    /* 驗證所有自定義修改類 Feature 指令均遞增 write_seq 觸發主迴圈快取刷新 */
+    /* 驗證所有自定義修改類 Feature 指令均遞增 write_seq 與 save_tracker 並同步更新 release_cmm */
     uint32_t seq = ctx.write_seq;
+    uint32_t st0 = cfg.profiles[0].save_tracker;
     const uint8_t req_set_hall[7] = {
         CFW_WOOT_MAGIC_0, CFW_WOOT_MAGIC_1, CFW_WOOT_CMD_SET_KEY_HALL, 0U, 0x01U, 80U, 0U};
     CFW_ASSERT_EQ_INT(CFW_WOOT_OK, cfw_woot_handle_packet(&ctx, req_set_hall, sizeof(req_set_hall),
                                                           resp, sizeof(resp), &resp_len));
     CFW_ASSERT_EQ_UINT(CFW_WOOT_WIRE_SUCCESS, resp[4]);
     CFW_ASSERT_TRUE(ctx.write_seq > seq);
+    CFW_ASSERT_TRUE(cfg.profiles[0].save_tracker > st0);
+    CFW_ASSERT_EQ_UINT(65U, cfg.profiles[0].hall[0].release_cmm);
 
     seq = ctx.write_seq;
     const uint8_t req_set_tach[7] = {

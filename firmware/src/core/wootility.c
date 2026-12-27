@@ -2876,6 +2876,10 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
     }
 
     case CFW_WOOT_CMD_SAVE_CONFIG: {
+        cfw_user_profile_t *prof = cfw_woot_get_effective_profile_mut(ctx, NULL);
+        if (prof != NULL) {
+            bump_profile_save_tracker(ctx, prof);
+        }
         ctx->save_requested = true;
         ctx->write_seq++;
         return encode_reply(cmd, CFW_WOOT_WIRE_SUCCESS, NULL, 0U, resp, resp_cap, resp_len);
@@ -2911,7 +2915,7 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
         cfw_hall_config_t *h = &prof->hall[a0];
         uint16_t act = (uint16_t)((uint16_t)a2 | ((uint16_t)a3 << 8));
         if (act >= 10U && act <= h->full_travel_cmm) {
-            h->actuation_cmm = act;
+            apply_key_actuation(h, act);
         }
         h->rapid_trigger_enable = ((a1 & 0x01U) != 0U);
         h->continuous_rt = ((a1 & 0x02U) != 0U);
@@ -2933,6 +2937,7 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
             h->bottom_deadzone_cmm = ext[7];
         }
         sync_single_profile_cache(ctx, prof_slot);
+        bump_profile_save_tracker(ctx, prof);
         ctx->config_dirty = true;
         ctx->write_seq++;
         return encode_reply(cmd, CFW_WOOT_WIRE_SUCCESS, &a0, 1U, resp, resp_cap, resp_len);
@@ -2979,6 +2984,7 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
                 b->dks_slot = ext[5];
             }
         }
+        bump_profile_save_tracker(ctx, prof);
         ctx->config_dirty = true;
         ctx->write_seq++;
         return encode_reply(cmd, CFW_WOOT_WIRE_SUCCESS, &a0, 1U, resp, resp_cap, resp_len);
@@ -2997,6 +3003,7 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
             prof->rgb.primary_color.g = ext[1];
             prof->rgb.primary_color.b = ext[2];
         }
+        bump_profile_save_tracker(ctx, prof);
         ctx->config_dirty = true;
         ctx->write_seq++;
         return encode_reply(cmd, CFW_WOOT_WIRE_SUCCESS, NULL, 0U, resp, resp_cap, resp_len);
@@ -3025,6 +3032,7 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
             }
         }
         sync_single_profile_cache(ctx, prof_slot);
+        bump_profile_save_tracker(ctx, prof);
         ctx->config_dirty = true;
         ctx->write_seq++;
         return encode_reply(cmd, CFW_WOOT_WIRE_SUCCESS, &a0, 1U, resp, resp_cap, resp_len);
@@ -3042,6 +3050,7 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
             return encode_reply(cmd, CFW_WOOT_WIRE_ERROR, NULL, 0U, resp, resp_cap, resp_len);
         }
         prof->tachyon_mode = (a0 != 0U) ? 1U : 0U;
+        bump_profile_save_tracker(ctx, prof);
         ctx->config_dirty = true;
         ctx->write_seq++;
         return encode_reply(cmd, CFW_WOOT_WIRE_SUCCESS, &prof->tachyon_mode, 1U, resp, resp_cap,

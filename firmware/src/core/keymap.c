@@ -495,6 +495,9 @@ void cfw_keymap_build_reports_ex(cfw_keymap_runtime_t *rt, const cfw_keymap_prof
     for (uint32_t i = 0U; i < CFW_MATRIX_KEY_COUNT; ++i) {
         bool curr = raw_pressed[i];
         bool prev = rt->prev_raw[i];
+        if (!curr) {
+            rt->hotkey_consumed[i] = false;
+        }
         const cfw_key_binding_t *bind = &profile->keys[i];
         bool toggle_on_layer = (bind->mode == CFW_KEY_MODE_TOGGLE && bind->akc_layer == cur_layer);
 
@@ -754,7 +757,7 @@ void cfw_keymap_build_reports_ex(cfw_keymap_runtime_t *rt, const cfw_keymap_prof
             continue;
         }
 
-        if (!effective[i]) {
+        if (!effective[i] || rt->hotkey_consumed[i]) {
             continue;
         }
 
@@ -766,26 +769,32 @@ void cfw_keymap_build_reports_ex(cfw_keymap_runtime_t *rt, const cfw_keymap_prof
         if (rising) {
             if (kc == CFW_KEYCODE_PROFILE_NEXT) {
                 rt->profile_next_event = true;
+                rt->hotkey_consumed[i] = true;
                 continue;
             }
             if (kc == CFW_KEYCODE_MODE_TOGGLE) {
                 rt->mode_toggle_event = true;
+                rt->hotkey_consumed[i] = true;
                 continue;
             }
             if (kc == CFW_KEYCODE_TACHYON_TOGGLE) {
                 rt->tachyon_toggle_event = true;
+                rt->hotkey_consumed[i] = true;
                 continue;
             }
             if (kc >= CFW_KEYCODE_PROFILE_0 && kc <= CFW_KEYCODE_PROFILE_3) {
                 rt->profile_select_event = (int8_t)(kc - CFW_KEYCODE_PROFILE_0);
+                rt->hotkey_consumed[i] = true;
                 continue;
             }
             if (kc == CFW_KEYCODE_BRIGHTNESS_UP) {
                 rt->brightness_delta_event = 1;
+                rt->hotkey_consumed[i] = true;
                 continue;
             }
             if (kc == CFW_KEYCODE_BRIGHTNESS_DOWN) {
                 rt->brightness_delta_event = -1;
+                rt->hotkey_consumed[i] = true;
                 continue;
             }
         }
