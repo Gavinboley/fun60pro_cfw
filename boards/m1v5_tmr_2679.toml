@@ -29,16 +29,18 @@ config_sector_addr = 0x08028000
 calibration_sector_addr = 0x08032000
 
 [usb]
-# Emulates Wooting Two HE ARM (Classic HID Gamepad PID 0x1221, requiresVerification=false)
-# -> Full 6-row x 21-col Wootility matrix so ALL 82 keys (F-row, Nav, Arrows) map natively!
-# Underlying USB transport remains true USB 2.0 High-Speed 480 Mbps 8000 Hz (125 us microframe).
+# Emulates Wooting 80HE ARM (PID 0x1400 Xbox / 0x1401 Classic / 0x1402 NoGamepad, requiresVerification=false)
+# -> Native Wootility 8000 Hz (0.125 ms) High-Speed toggle (supportsUSBHighSpeed=true)
+# -> Native 6x17 TKL/75% layout (all 82 keys mapped with zero phantom numpad!) + 4 RGB layers
+# Underlying USB transport is unconditionally locked to USB 2.0 High-Speed 480 Mbps 8000 Hz (125 us).
 vid = 0x31E3
-pid = 0x1221
+pid = 0x1401
 bcd_device = 0x0260
 manufacturer = "Wooting"
-product = "Wooting Two HE (M1 V5 TMR CFW)"
+product = "Wooting 80HE (M1 V5 TMR CFW)"
 serial_default = "A02B2401M1V5H26790"
 polling_rate_hz = 8000
+force_8k = true
 
 [matrix]
 cols = 15
@@ -49,7 +51,7 @@ settle_col_cycles = 1296    # 6.0 us @ 216 MHz (clean M1 V5 TMR 82-key column se
 settle_mux_cycles = 648     # 3.0 us @ 216 MHz (3x stock 1.0 us; eliminates row->row+1 mux RC bleed)
 adc_sampletime = 4          # ADC_SAMPLETIME_41_5 (1.54 us S&H @ 27 MHz; stock 2679 uses 28.5 = 1.06 us)
 fallback_key_site = 0       # Esc is at site 0 (col=0, row=0); hold on plug-in -> 3151:502A bootloader
-woot_matrix_cols = 21
+woot_matrix_cols = 17
 woot_row_offset = 0
 
 # Exact 82 active scan sites from flash_256k.bin (0x28800), ordered row-major (row 0..5, col 0..14)
@@ -84,34 +86,35 @@ default_keycodes = [
   0xE0, 0xE3, 0xE2, 0x2C, 0xE6, 0x00, 0xE4, 0x50, 0x51, 0x4F,
 ]
 
-# Exact Wooting Two HE (6x21) visual matrix coordinates so every keycap matches in Wootility!
+# Exact Wooting 80HE (6x17) ANSI visual matrix coordinates so every keycap matches in Wootility!
+# Nav cluster: End=(0,15), Home=(1,15), PgUp=(1,16), Delete=(2,15), PgDn=(2,16)
 wooting_row = [
-  # Row 0: Esc, F1..F12, Delete(r2,c14 on Two HE nav block)
+  # Row 0: Esc, F1..F12, Delete(r2,c15)
   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,
-  # Row 1: `, 1..0, -, =, Backspace, Home(r1,c15)
+  # Row 1: `, 1..0, -, =, Backspace(r1,c14), Home(r1,c15)
   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-  # Row 2: Tab, Q..P, [, ], \, PgUp(r1,c16)
+  # Row 2: Tab, Q..P, [, ], \(r2,c14), PgUp(r1,c16)
   2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1,
-  # Row 3: Caps, A..L, ;, ', Enter, PgDn(r2,c16)
+  # Row 3: Caps, A..L, ;, ', Enter(r3,c14), PgDn(r2,c16)
   3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2,
-  # Row 4: LShift, Z..M, ,, ., /, RShift, Up(r4,c15), End(r2,c15)
-  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 2,
-  # Row 5: LCtrl, LWin, LAlt, Space, RAlt, Fn, RCtrl, Left(r5,c14), Down(r5,c15), Right(r5,c16)
+  # Row 4: LShift, Z..M, ,, ., /, RShift(r4,c14), Up(r4,c15), End(r0,c15)
+  4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 0,
+  # Row 5: LCtrl, LWin, LAlt, Space, RAlt, Fn, RCtrl(r5,c12), Left(r5,c14), Down(r5,c15), Right(r5,c16)
   5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
 ]
 wooting_col = [
-  # Row 0: Esc(0), F1..F4(2..5), F5..F8(6..9), F9..F12(10..13), Delete(14)
-  0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14,
-  # Row 1: `(0), 1..0(1..10), -(11), =(12), Backspace(13), Home(15)
-  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15,
-  # Row 2: Tab(0), Q..P(1..10), [(11), ](12), \(13), PgUp(16)
-  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16,
-  # Row 3: Caps(0), A..L(1..10), ;(11), '(12), Enter(13), PgDn(16)
-  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 16,
-  # Row 4: LShift(0), Z..M(2..8), ,(9), .(10), /(11), RShift(13), Up(15), End(15)
-  0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 15,
-  # Row 5: LCtrl(0), LWin(1), LAlt(2), Space(6), RAlt(10), Fn(11), RCtrl(13), Left(14), Down(15), Right(16)
-  0, 1, 2, 6, 10, 11, 13, 14, 15, 16,
+  # Row 0: Esc(0), F1..F4(1..4), F5..F8(5..8), [gap 9], F9..F12(10..13), Delete(15)
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 15,
+  # Row 1: `(0), 1..0(1..10), -(11), =(12), Backspace(14), Home(15)
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15,
+  # Row 2: Tab(0), Q..P(1..10), [(11), ](12), \(14), PgUp(16)
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16,
+  # Row 3: Caps(0), A..L(1..9), ;(10), '(11), Enter(14), PgDn(16)
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 16,
+  # Row 4: LShift(0), Z..M(2..8), ,(9), .(10), /(11), RShift(14), Up(15), End(15)
+  0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 15,
+  # Row 5: LCtrl(0), LWin(1), LAlt(2), Space(6), RAlt(10), Fn(11), RCtrl(12), Left(14), Down(15), Right(16)
+  0, 1, 2, 6, 10, 11, 12, 14, 15, 16,
 ]
 
 [hall]

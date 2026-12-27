@@ -250,6 +250,7 @@ typedef struct {
     bool config_dirty;
     bool save_requested;
     bool reload_requested;
+    bool soft_reset_requested; /* SOFT_RESET (cmd 25): 先落盤再軟重連 USB（不放棄未存設定） */
     bool enter_bootloader_requested;
     bool rgb_sleeping;         /* 主迴圈回報目前是否處於待機熄燈狀態（供 Heartbeat f3） */
     bool host_confirmed_alive; /* 主機發送任意有效封包即標記已連線，用於解除開機自動回退保護 */

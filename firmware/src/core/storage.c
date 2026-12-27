@@ -221,6 +221,12 @@ cfw_storage_status_t cfw_storage_load(const cfw_flash_ops_t *ops, uint32_t base_
         }
     }
 
+#if defined(CFW_USB_FORCE_8K) && CFW_USB_FORCE_8K
+    out_cfg->polling_rate_hz = 8000U;
+    out_cfg->hs_mode = 1U;
+    out_cfg->usb_force_fs = 0U;
+#endif
+
     return CFW_STORAGE_OK;
 }
 

@@ -2328,7 +2328,14 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
         return encode_reply(cmd, CFW_WOOT_WIRE_SUCCESS, NULL, 0U, resp, resp_cap, resp_len);
     }
 
-    case CFW_WOOT_CMD_SOFT_RESET:
+    case CFW_WOOT_CMD_SOFT_RESET: {
+        /* Wootility 變更 DeviceSettings（例如關閉/切換 Gamepad Mode 或 8kHz HS）後會緊接送出
+         * SOFT_RESET (cmd 25)：嚴禁放棄未落盤之 Output 0x07/0x27 設定！
+         * 改為通知主迴圈先將待存設定寫入 Flash，再執行 USB 軟斷開／重新列舉以套用新 PID 與描述子。 */
+        ctx->soft_reset_requested = true;
+        return encode_reply(cmd, CFW_WOOT_WIRE_SUCCESS, NULL, 0U, resp, resp_cap, resp_len);
+    }
+
     case CFW_WOOT_CMD_RELOAD_PROFILE: {
         /* 放棄未存檔 RAM 修改，要求主迴圈從 Flash 重新載入已保存設定檔（同步清除待落盤旗標） */
         ctx->reload_requested = true;
@@ -3404,10 +3411,16 @@ cfw_woot_status_t cfw_woot_handle_output_packet(cfw_woot_ctx_t *ctx, const uint8
     case 0x07U: { /* Output 0x07: saveDeviceConfig (raw 7 bytes: pkt[3..9]) */
         if (ctx->config != NULL && pkt_len >= 10U) {
             const uint8_t *cfg_bytes = &pkt[3];
-            ctx->config->usb_force_fs = ((cfg_bytes[0] & (1U << 3)) != 0U) ? 1U : 0U;
+            uint8_t prev_gp = ctx->config->gamepad_mode;
             ctx->config->usb_nkro_enable = ((cfg_bytes[0] & (1U << 4)) == 0U) ? 1U : 0U;
             uint8_t usb_mode = (uint8_t)((cfg_bytes[6] >> 1) & 0x03U);
             ctx->config->gamepad_mode = (usb_mode == 2U) ? 0U : (uint8_t)(usb_mode + 1U);
+#if defined(CFW_USB_FORCE_8K) && CFW_USB_FORCE_8K
+            ctx->config->usb_force_fs = 0U;
+            ctx->config->hs_mode = 1U;
+            ctx->config->polling_rate_hz = 8000U;
+#else
+            ctx->config->usb_force_fs = ((cfg_bytes[0] & (1U << 3)) != 0U) ? 1U : 0U;
             uint8_t gp_poll = (uint8_t)((cfg_bytes[6] >> 3) & 0x03U);
             /* 僅在使用者顯式啟用 USB Force-FS 或 4ms 相容輪詢時降速，避免 Two HE 等 1kHz
              * 模擬 PID 儲存裝置設定時意外把 8000 Hz 高速輪詢覆寫回 1000 Hz */
@@ -3415,6 +3428,11 @@ cfw_woot_status_t cfw_woot_handle_output_packet(cfw_woot_ctx_t *ctx, const uint8
                 ctx->config->polling_rate_hz = 1000U;
             } else if (gp_poll >= 2U) {
                 ctx->config->polling_rate_hz = 8000U;
+            }
+#endif
+            if (ctx->config->gamepad_mode != prev_gp) {
+                /* Gamepad 模式變更（含關閉手把）時同步排程 USB 重新列舉以切換 PID 與 IF0 描述子 */
+                ctx->soft_reset_requested = true;
             }
             ctx->config_dirty = true;
             ctx->save_requested = true;
@@ -4402,9 +4420,15 @@ cfw_woot_status_t cfw_woot_handle_output_packet(cfw_woot_ctx_t *ctx, const uint8
             bool magic_ok = (hs_len == 1U) || (hs_len >= 5U && pkt_len >= 10U &&
                                                read_u32_le(&pkt[6]) == 0x7A45465EUL);
             if (magic_ok) {
+#if defined(CFW_USB_FORCE_8K) && CFW_USB_FORCE_8K
+                (void)pkt[5];
+                ctx->config->hs_mode = 1U;
+                ctx->config->polling_rate_hz = 8000U;
+#else
                 uint8_t hs = pkt[5];
                 ctx->config->hs_mode = (hs != 0U) ? 1U : 0U;
                 ctx->config->polling_rate_hz = (hs != 0U) ? 8000U : 1000U;
+#endif
                 ctx->config_dirty = true;
                 ctx->save_requested = true;
             }

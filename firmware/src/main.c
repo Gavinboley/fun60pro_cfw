@@ -11,6 +11,7 @@
 #include "cfw/keymap.h"
 #include "cfw/rgb.h"
 #include "cfw/storage.h"
+#include "cfw/usb_desc.h"
 #include "cfw/wootility.h"
 
 #include <stdbool.h>
@@ -173,7 +174,8 @@ int main(void) {
     }
 
     cfw_keymap_runtime_init(&g_keymap_rt);
-    cfw_woot_init(&g_woot_ctx, CFW_USB_VID, CFW_USB_PID, &g_config, &g_keymap_rt, &g_rgb_state);
+    cfw_woot_init(&g_woot_ctx, CFW_USB_VID, cfw_usb_pid_for_gamepad_mode(g_config.gamepad_mode),
+                  &g_config, &g_keymap_rt, &g_rgb_state);
     cfw_woot_bind_diagnostics(&g_woot_ctx, g_raw_adc, g_cal, g_hall_state);
     cfw_woot_bind_scan_timing(&g_woot_ctx, bsp_keyscan_get_diag(), bsp_keyscan_set_timing);
     cfw_woot_bind_thermal(&g_woot_ctx, &g_thermal_ctx);
@@ -236,6 +238,33 @@ int main(void) {
             bsp_usb_poll_channel();
             bsp_delay_ms(20UL);
             bsp_enter_ry_bootloader();
+        }
+
+        /* 軟重設／USB 模式切換（Output 0x07 Gamepad Mode 變更或 SOFT_RESET cmd 25）：
+         * 先排空 15 ms USB 通道以吸收緊接在 Output 0x07 後送達的 SOFT_RESET 並完整送出 ACK，
+         * 再將待存設定即時落盤至 Flash，最後軟斷開／重連 USB 以單次乾淨切換 PID 與描述子 */
+        if (g_woot_ctx.soft_reset_requested) {
+            uint32_t drain_until = bsp_millis() + 15UL;
+            while ((int32_t)(bsp_millis() - drain_until) < 0) {
+                bsp_usb_poll_channel();
+            }
+            g_woot_ctx.soft_reset_requested = false;
+            if (g_woot_ctx.config_dirty || g_woot_ctx.save_requested) {
+                g_woot_ctx.save_requested = false;
+                g_woot_ctx.config_dirty = false;
+                dirty_timer_active = false;
+                (void)cfw_storage_save(bsp_flash_ops(), CFW_MEM_CONFIG_SECTOR_ADDR, &g_config);
+                cfw_woot_flush_deferred_events(&g_woot_ctx);
+            }
+            g_woot_ctx.pid = cfw_usb_pid_for_gamepad_mode(g_config.gamepad_mode);
+            bsp_usb_soft_reconnect();
+            cfw_woot_sync_cache(&g_woot_ctx);
+            tachyon_rgb_synced = false;
+            prof_cache_valid = false;
+            gp_is_neutral = false;
+            force_keymap_rebuild = true;
+            force_gp_rebuild = true;
+            prev_usb_ready = false;
         }
 
         /* 放棄未存檔修改：從 Flash 重新載入已保存設定並刷新快取與 Linked 狀態 */
@@ -303,16 +332,8 @@ int main(void) {
         bool tachyon = (active_prof->tachyon_mode != 0U);
         bool gamepad_enabled = (g_config.gamepad_mode != 0U);
 
-        /* Tachyon Mode 極致延遲最佳化：
-         * - 60% 大跨度板：強制零濾波直通（filter_shift=0）
-         * - 82 鍵小跨度 TMR 板：保留 1 階自適應濾波（大位移按鍵零延遲直通，小於雜訊帶之電氣抖動減半） */
-#if CFW_MATRIX_KEY_COUNT > 64U
-        uint8_t eff_filter_shift =
-            tachyon ? ((g_config.adc_filter_shift > 1U) ? 1U : g_config.adc_filter_shift)
-                    : g_config.adc_filter_shift;
-#else
+        /* Tachyon Mode 極致延遲最佳化：強制零濾波直通（filter_shift=0，實測 82 鍵 TMR 峰對峰雜訊 <= 8 LSB） */
         uint8_t eff_filter_shift = tachyon ? 0U : g_config.adc_filter_shift;
-#endif
         cfw_hall_stream_ctx_t pctx = {
             .states = g_hall_state,
             .cals = g_cal,

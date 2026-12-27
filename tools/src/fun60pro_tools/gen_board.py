@@ -83,6 +83,7 @@ def render_board_header(config: dict[str, Any], source_name: str) -> str:
     woot_matrix_cols = int(matrix.get("woot_matrix_cols", 14))
     woot_row_offset = int(matrix.get("woot_row_offset", 1))
     serial_default = str(usb.get("serial_default", "A02B2401W001H00001"))
+    force_8k = 1 if bool(usb.get("force_8k", False)) else 0
     top_dz = int(hall.get("default_top_deadzone_cmm", 10))
     bottom_dz = int(hall.get("default_bottom_deadzone_cmm", 20))
 
@@ -116,6 +117,7 @@ def render_board_header(config: dict[str, Any], source_name: str) -> str:
         f'#define CFW_USB_PRODUCT "{_escape_c_string(str(usb["product"]))}"',
         f'#define CFW_USB_SERIAL_DEFAULT "{_escape_c_string(serial_default)}"',
         f"#define CFW_USB_POLLING_RATE_HZ {int(usb['polling_rate_hz'])}U",
+        f"#define CFW_USB_FORCE_8K {force_8k}U",
         "",
         "/* 類比鍵盤矩陣參數 */",
         f"#define CFW_MATRIX_COLS {cols}U",
