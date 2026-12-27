@@ -3275,12 +3275,16 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
             }
             uint16_t col_cyc = CFW_MATRIX_SETTLE_COL_CYCLES;
             uint16_t mux_cyc = CFW_MATRIX_SETTLE_MUX_CYCLES;
+#ifdef CFW_MATRIX_ADC_SAMPLETIME
+            uint8_t stime = CFW_MATRIX_ADC_SAMPLETIME;
+#else
             uint8_t stime = 1U;
-            if (a3 > 2U) {
+#endif
+            if (a3 > 6U) {
                 return encode_reply(cmd, CFW_WOOT_WIRE_ERROR, NULL, 0U, resp, resp_cap, resp_len);
             }
             if (a1 != 0U || a2 != 0U) {
-                if (a1 < 10U || a1 > 80U || a2 < 2U || a2 > 30U) {
+                if (a1 < 10U || a1 > 120U || a2 < 2U || a2 > 100U) {
                     return encode_reply(cmd, CFW_WOOT_WIRE_ERROR, NULL, 0U, resp, resp_cap,
                                         resp_len);
                 }

@@ -125,6 +125,7 @@ def render_board_header(config: dict[str, Any], source_name: str) -> str:
         f"#define CFW_MATRIX_ADC_CHANNEL {int(matrix['adc_channel'])}U",
         f"#define CFW_MATRIX_SETTLE_COL_CYCLES {int(matrix['settle_col_cycles'])}U",
         f"#define CFW_MATRIX_SETTLE_MUX_CYCLES {int(matrix['settle_mux_cycles'])}U",
+        f"#define CFW_MATRIX_ADC_SAMPLETIME {int(matrix.get('adc_sampletime', 1))}U",
         f"#define CFW_MATRIX_FALLBACK_KEY_SITE {fallback_site}U",
         f"#define CFW_WOOT_MATRIX_COLS {woot_matrix_cols}U",
         f"#define CFW_WOOT_ROW_OFFSET {woot_row_offset}U",

@@ -45,7 +45,8 @@ rows = 6
 key_count = 82
 adc_channel = 2
 settle_col_cycles = 1296    # 6.0 us @ 216 MHz (clean M1 V5 TMR 82-key column settle)
-settle_mux_cycles = 324     # 1.5 us @ 216 MHz (cuts rest p2p noise 2.2x to ~9 LSB)
+settle_mux_cycles = 648     # 3.0 us @ 216 MHz (3x stock 1.0 us; eliminates row->row+1 mux RC bleed)
+adc_sampletime = 4          # ADC_SAMPLETIME_41_5 (1.54 us S&H @ 27 MHz; stock 2679 uses 28.5 = 1.06 us)
 fallback_key_site = 0       # Esc is at site 0 (col=0, row=0); hold on plug-in -> 3151:502A bootloader
 woot_matrix_cols = 21
 woot_row_offset = 0

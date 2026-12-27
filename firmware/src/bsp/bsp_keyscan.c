@@ -44,6 +44,21 @@ static const uint32_t k_row_mux_scr[6] = {
     (uint32_t)(PC_A0 | PC_A2) | ((uint32_t)PC_A1 << 16),
 };
 
+/* AT32F405 ADC 採樣週期查表（0..6 對應 1.5 / 7.5 / 13.5 / 28.5 / 41.5 / 55.5 / 71.5 週期） */
+static const adc_sampletime_select_type k_adc_st_map[7] = {
+    ADC_SAMPLETIME_1_5,
+    ADC_SAMPLETIME_7_5,
+    ADC_SAMPLETIME_13_5,
+    ADC_SAMPLETIME_28_5,
+    ADC_SAMPLETIME_41_5,
+    ADC_SAMPLETIME_55_5,
+    ADC_SAMPLETIME_71_5,
+};
+
+#ifndef CFW_MATRIX_ADC_SAMPLETIME
+#define CFW_MATRIX_ADC_SAMPLETIME 1U
+#endif
+
 /* 快取 ADC1->ctrl2 | OCSWTRG 常數值，以單條 STR 觸發轉換，消除每鍵 APB2 讀改寫延遲 */
 static uint32_t g_adc1_ctrl2_swtrg = 0UL;
 
@@ -138,7 +153,7 @@ void bsp_keyscan_init(void) {
     GPIOF->clr = PF_EN;
     bsp_delay_ms(20UL);
 
-    /* ADC1 初始化：216 MHz / 8 = 27 MHz（嚴守 28 MHz 規格上限），7.5 週期高速採樣（0.74 µs） */
+    /* ADC1 初始化：216 MHz / 8 = 27 MHz（嚴守 28 MHz 規格上限），依板級採樣週期消除列間電容串擾 */
     adc_clock_div_set(ADC_DIV_8);
 
     adc_base_default_para_init(&adc_base);
@@ -148,7 +163,8 @@ void bsp_keyscan_init(void) {
     adc_base.ordinary_channel_length = 1U;
     adc_base_config(ADC1, &adc_base);
 
-    adc_ordinary_channel_set(ADC1, ADC_CHANNEL_2, 1U, ADC_SAMPLETIME_7_5);
+    uint8_t def_st = (CFW_MATRIX_ADC_SAMPLETIME < 7U) ? (uint8_t)CFW_MATRIX_ADC_SAMPLETIME : 1U;
+    adc_ordinary_channel_set(ADC1, ADC_CHANNEL_2, 1U, k_adc_st_map[def_st]);
     adc_ordinary_conversion_trigger_set(ADC1, ADC12_ORDINARY_TRIG_SOFTWARE, TRUE);
     /* 開啟 AT32F405 內建晶片溫度感測器 (CH16) 與內部參考電壓 VREFINT (CH17) 供溫壓補償 */
     adc_tempersensor_vintrv_enable(TRUE);
@@ -180,7 +196,7 @@ void bsp_keyscan_init(void) {
 static cfw_scan_timing_diag_t g_scan_diag = {
     .settle_col_cycles = CFW_MATRIX_SETTLE_COL_CYCLES,
     .settle_mux_cycles = CFW_MATRIX_SETTLE_MUX_CYCLES,
-    .adc_sampletime = 1U, /* ADC_SAMPLETIME_7_5 */
+    .adc_sampletime = CFW_MATRIX_ADC_SAMPLETIME,
     .adc_div = 8U,
 };
 
@@ -192,15 +208,10 @@ const cfw_scan_timing_diag_t *bsp_keyscan_get_diag(void) {
 
 bool bsp_keyscan_set_timing(uint16_t settle_col_cycles, uint16_t settle_mux_cycles,
                             uint8_t adc_sampletime) {
-    if (settle_col_cycles < 216U || settle_col_cycles > 2160U || settle_mux_cycles < 43U ||
-        settle_mux_cycles > 1080U || adc_sampletime > 2U) {
+    if (settle_col_cycles < 216U || settle_col_cycles > 4320U || settle_mux_cycles < 43U ||
+        settle_mux_cycles > 2160U || adc_sampletime >= 7U) {
         return false;
     }
-    static const adc_sampletime_select_type k_st_map[3] = {
-        ADC_SAMPLETIME_1_5,
-        ADC_SAMPLETIME_7_5,
-        ADC_SAMPLETIME_13_5,
-    };
     g_scan_diag.settle_col_cycles = settle_col_cycles;
     g_scan_diag.settle_mux_cycles = settle_mux_cycles;
     g_scan_diag.adc_sampletime = adc_sampletime;
@@ -209,7 +220,7 @@ bool bsp_keyscan_set_timing(uint16_t settle_col_cycles, uint16_t settle_mux_cycl
     g_scan_diag.mux_settle_us = 0UL;
     g_scan_diag.adc_conv_us = 0UL;
     g_perkey_frame_seq = 0UL;
-    adc_ordinary_channel_set(ADC1, ADC_CHANNEL_2, 1U, k_st_map[adc_sampletime]);
+    adc_ordinary_channel_set(ADC1, ADC_CHANNEL_2, 1U, k_adc_st_map[adc_sampletime]);
     return true;
 }
 
@@ -446,11 +457,6 @@ bool bsp_keyscan_read_mcu_sensors(int16_t *out_temp_c_x10, uint16_t *out_vdda_mv
     if (out_temp_c_x10 == NULL || out_vdda_mv == NULL) {
         return false;
     }
-    static const adc_sampletime_select_type k_st_map[3] = {
-        ADC_SAMPLETIME_1_5,
-        ADC_SAMPLETIME_7_5,
-        ADC_SAMPLETIME_13_5,
-    };
     uint32_t ctrl2_swtrg = g_adc1_ctrl2_swtrg;
 
     /* 1. 清除可能殘留的 CCE 旗標，暫切 ADC_DIV_16 (13.5 MHz) 使 239.5 週期達 17.74 µs
@@ -469,8 +475,8 @@ bool bsp_keyscan_read_mcu_sensors(int16_t *out_temp_c_x10, uint16_t *out_vdda_mv
 
     /* 2. 無論成功或超時皆立即切回 ADC_DIV_8 (27 MHz)、磁軸通道 CH2 與原採樣週期，並清電容 */
     adc_clock_div_set(ADC_DIV_8);
-    uint8_t st_idx = (g_scan_diag.adc_sampletime <= 2U) ? g_scan_diag.adc_sampletime : 1U;
-    adc_ordinary_channel_set(ADC1, ADC_CHANNEL_2, 1U, k_st_map[st_idx]);
+    uint8_t st_idx = (g_scan_diag.adc_sampletime < 7U) ? g_scan_diag.adc_sampletime : 1U;
+    adc_ordinary_channel_set(ADC1, ADC_CHANNEL_2, 1U, k_adc_st_map[st_idx]);
     (void)sample_adc1_ch2_fast(ctrl2_swtrg);
 
     if (!vref_ok || !temp_ok || vref_raw < 800U || vref_raw > 2500U) {

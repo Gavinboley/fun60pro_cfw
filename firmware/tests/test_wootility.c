@@ -1550,7 +1550,7 @@ static void test_woot_bench_stats_and_all_raw_adc(void) {
     CFW_ASSERT_EQ_UINT(1UL, ctx.perf.sw_post_avg_us);
 
     const uint8_t req_b6_bad_a3[7] = {
-        CFW_WOOT_MAGIC_0, CFW_WOOT_MAGIC_1, CFW_WOOT_CMD_SCAN_TIMING, 1U, 0U, 0U, 3U};
+        CFW_WOOT_MAGIC_0, CFW_WOOT_MAGIC_1, CFW_WOOT_CMD_SCAN_TIMING, 1U, 0U, 0U, 7U};
     CFW_ASSERT_EQ_INT(CFW_WOOT_OK,
                       cfw_woot_handle_packet(&ctx, req_b6_bad_a3, sizeof(req_b6_bad_a3), resp,
                                              sizeof(resp), &resp_len));
