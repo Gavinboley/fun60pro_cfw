@@ -3003,7 +3003,8 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
     }
 
     case CFW_WOOT_CMD_SET_SOCD_PAIR: {
-        cfw_user_profile_t *prof = active_user_profile(ctx);
+        uint8_t prof_slot = 0U;
+        cfw_user_profile_t *prof = cfw_woot_get_effective_profile_mut(ctx, &prof_slot);
         if (prof == NULL || a0 >= CFW_MAX_SOCD_PAIRS || a1 >= CFW_MATRIX_KEY_COUNT ||
             a2 >= CFW_MATRIX_KEY_COUNT || a3 > (uint8_t)CFW_SOCD_PRIORITY_B) {
             return encode_reply(cmd, CFW_WOOT_WIRE_ERROR, NULL, 0U, resp, resp_cap, resp_len);
@@ -3011,9 +3012,19 @@ cfw_woot_status_t cfw_woot_handle_packet(cfw_woot_ctx_t *ctx, const uint8_t *req
         prof->keymap.socd_pairs[a0].key_a = a1;
         prof->keymap.socd_pairs[a0].key_b = a2;
         prof->keymap.socd_pairs[a0].mode = (cfw_socd_mode_t)a3;
-        if (a0 >= prof->keymap.socd_pair_count) {
+        prof->keymap.socd_pairs[a0].layer = 0U;
+        prof->keymap.socd_pairs[a0].input_both_bottom_out = false;
+        prof->keymap.socd_pairs[a0].bottom_out_cmm = 0U;
+        if (a3 != (uint8_t)CFW_SOCD_OFF && a0 >= prof->keymap.socd_pair_count) {
             prof->keymap.socd_pair_count = (uint8_t)(a0 + 1U);
+        } else if (a3 == (uint8_t)CFW_SOCD_OFF) {
+            while (prof->keymap.socd_pair_count > 0U &&
+                   prof->keymap.socd_pairs[prof->keymap.socd_pair_count - 1U].mode ==
+                       CFW_SOCD_OFF) {
+                prof->keymap.socd_pair_count--;
+            }
         }
+        sync_single_profile_cache(ctx, prof_slot);
         ctx->config_dirty = true;
         ctx->write_seq++;
         return encode_reply(cmd, CFW_WOOT_WIRE_SUCCESS, &a0, 1U, resp, resp_cap, resp_len);
@@ -3385,8 +3396,13 @@ cfw_woot_status_t cfw_woot_handle_output_packet(cfw_woot_ctx_t *ctx, const uint8
             uint8_t usb_mode = (uint8_t)((cfg_bytes[6] >> 1) & 0x03U);
             ctx->config->gamepad_mode = (usb_mode == 2U) ? 0U : (uint8_t)(usb_mode + 1U);
             uint8_t gp_poll = (uint8_t)((cfg_bytes[6] >> 3) & 0x03U);
-            ctx->config->polling_rate_hz =
-                (ctx->config->usb_force_fs != 0U || gp_poll < 2U) ? 1000U : 8000U;
+            /* 僅在使用者顯式啟用 USB Force-FS 或 4ms 相容輪詢時降速，避免 Two HE 等 1kHz
+             * 模擬 PID 儲存裝置設定時意外把 8000 Hz 高速輪詢覆寫回 1000 Hz */
+            if (ctx->config->usb_force_fs != 0U || gp_poll == 0U) {
+                ctx->config->polling_rate_hz = 1000U;
+            } else if (gp_poll >= 2U) {
+                ctx->config->polling_rate_hz = 8000U;
+            }
             ctx->config_dirty = true;
             ctx->save_requested = true;
         }

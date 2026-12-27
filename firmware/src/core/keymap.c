@@ -340,6 +340,12 @@ void cfw_keymap_profile_load_default(cfw_keymap_profile_t *profile) {
         for (uint32_t n = 0U; n < 12U; ++n) {
             set_fn_by_base_hid(profile, k_num_row[n], (uint8_t)(0x3AU + n));
         }
+    } else {
+        /* 75%/TKL 具備實體 F 列時，Fn+1..4 直切 4 組板載 Profile */
+        set_fn_by_base_hid(profile, 0x1EU, CFW_KEYCODE_PROFILE_0);
+        set_fn_by_base_hid(profile, 0x1FU, CFW_KEYCODE_PROFILE_1);
+        set_fn_by_base_hid(profile, 0x20U, CFW_KEYCODE_PROFILE_2);
+        set_fn_by_base_hid(profile, 0x21U, CFW_KEYCODE_PROFILE_3);
     }
     set_fn_by_base_hid(profile, 0x2AU, 0x4CU); /* Backspace -> Delete */
     set_fn_by_base_hid(profile, 0x1AU, 0x52U); /* W -> Up */

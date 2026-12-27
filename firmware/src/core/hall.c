@@ -23,6 +23,12 @@ static inline uint16_t upward_track_deadband(uint16_t noise_band) {
     return (half >= 4U) ? half : 4U;
 }
 
+/* 3~8 kHz 連續串流掃描之正向基線安全網死區：高於完整峰對峰雜訊帶且須持續 200 幀 (~65ms)，
+ * 讓一般共模溫漂全權交給 250ms 對稱追蹤，徹底杜絕 common_shift_lsb 與 above_base_cnt 互相拉扯 */
+static inline uint16_t stream_upward_deadband(uint16_t noise_band) {
+    return (noise_band >= 8U) ? noise_band : 8U;
+}
+
 static uint16_t clamp_u12_shift(uint16_t val, int16_t delta) {
     int32_t next = (int32_t)val + (int32_t)delta;
     if (next < 0) {
@@ -802,8 +808,8 @@ CFW_RAMFUNC void cfw_hall_process_column_batch(cfw_hall_col_batch_t *batch) {
                 st->filter_primed = true;
             }
             if (sample > cal->baseline_adc) {
-                if (sample >= (uint16_t)(cal->baseline_adc + upward_track_deadband(noise_band))) {
-                    if (++cal->above_base_cnt >= 16U) {
+                if (sample >= (uint16_t)(cal->baseline_adc + stream_upward_deadband(noise_band))) {
+                    if (++cal->above_base_cnt >= 200U) {
                         cal->above_base_cnt = 0U;
                         if (cal->baseline_adc < 4095U) {
                             cal->baseline_adc = (uint16_t)(cal->baseline_adc + 1U);
@@ -942,8 +948,8 @@ CFW_RAMFUNC void cfw_hall_process_key_stream(cfw_hall_stream_ctx_t *sctx, uint8_
             st->filter_primed = true;
         }
         if (sample > cal->baseline_adc) {
-            if (sample >= (uint16_t)(cal->baseline_adc + upward_track_deadband(sctx->noise_band))) {
-                if (++cal->above_base_cnt >= 16U) {
+            if (sample >= (uint16_t)(cal->baseline_adc + stream_upward_deadband(sctx->noise_band))) {
+                if (++cal->above_base_cnt >= 200U) {
                     cal->above_base_cnt = 0U;
                     if (cal->baseline_adc < 4095U) {
                         cal->baseline_adc = (uint16_t)(cal->baseline_adc + 1U);

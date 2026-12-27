@@ -1,5 +1,7 @@
 #include "cfw/storage.h"
 
+#include "cfw/board_tables.h"
+
 #include <string.h>
 
 /* 編譯期硬體紅線斷言：持久化設定檔絕不可侵入 0x08032000 出廠磁軸校準保護區 */
@@ -82,17 +84,30 @@ void cfw_user_profile_load_defaults(cfw_user_profile_t *prof, uint32_t profile_i
     };
     memcpy(prof->meta_pb, meta_def, sizeof(meta_def));
     prof->meta_len = (uint8_t)sizeof(meta_def);
-    /* Profile 2（index 1）預載經典類比手把映射（WASD=左搖桿、Space=Btn1、LShift=LT） */
+    /* Profile 2（index 1）預載經典類比手把映射（依實體 HID 鍵碼自動定位，相容 60%/75% 佈局） */
     if (profile_index == 1U) {
+        static const struct {
+            uint8_t hid;
+            uint8_t gp_code;
+        } k_def_gp[8] = {
+            {0x1AU, 0x85U}, /* W -> LS_Up / Y1 */
+            {0x16U, 0x86U}, /* S -> LS_Down / Y2 */
+            {0x04U, 0x87U}, /* A -> LS_Left / X1 */
+            {0x07U, 0x88U}, /* D -> LS_Right / X2 */
+            {0x2CU, 0x78U}, /* Space -> Button1_0 / A */
+            {0xE1U, 0x8FU}, /* LShift -> LeftTrigger / Throttle */
+            {0x14U, 0x82U}, /* Q -> LB / Button2_2 */
+            {0x08U, 0x83U}, /* E -> RB / Button2_3 */
+        };
         prof->gamepad.override_keyboard = true;
-        prof->gamepad.map[16] = 0x85U; /* W -> LS_Up / Y1 */
-        prof->gamepad.map[30] = 0x86U; /* S -> LS_Down / Y2 */
-        prof->gamepad.map[29] = 0x87U; /* A -> LS_Left / X1 */
-        prof->gamepad.map[31] = 0x88U; /* D -> LS_Right / X2 */
-        prof->gamepad.map[56] = 0x78U; /* Space -> Button1_0 / A */
-        prof->gamepad.map[41] = 0x8FU; /* LShift -> LeftTrigger / Throttle */
-        prof->gamepad.map[15] = 0x82U; /* Q -> LB / Button2_2 */
-        prof->gamepad.map[17] = 0x83U; /* E -> RB / Button2_3 */
+        for (uint32_t m = 0U; m < 8U; ++m) {
+            for (uint32_t k = 0U; k < CFW_MATRIX_KEY_COUNT; ++k) {
+                if (CFW_BOARD_DEFAULT_KEYCODES[k] == k_def_gp[m].hid) {
+                    prof->gamepad.map[k] = k_def_gp[m].gp_code;
+                    break;
+                }
+            }
+        }
     }
 }
 
